@@ -23,7 +23,7 @@ def generate(args, session, output, get):
             card = (
                 rendering.demo(root)
                 if args.demo
-                else providers.lookup(name, root, args.refresh, get)
+                else providers.lookup(name, session, args.refresh, get)
             )
             if card["name"].lower() != name.lower() and name.lower() not in [
                 f["name"].lower() for f in card.get("card_faces", [])
@@ -48,6 +48,7 @@ def generate(args, session, output, get):
                         args.fresh,
                         get,
                         search,
+                        session.legacy,
                     )
                 )
                 layout = rendering.layout_for(

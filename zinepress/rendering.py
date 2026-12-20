@@ -5,7 +5,15 @@ import random
 import re
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
+from PIL import (
+    Image,
+    ImageChops,
+    ImageDraw,
+    ImageEnhance,
+    ImageFilter,
+    ImageFont,
+    ImageOps,
+)
 from PIL.PngImagePlugin import PngInfo
 
 LAYOUTS = ("classic", "folio", "broadside")
@@ -56,6 +64,43 @@ def font(size, bold=False, family="sans"):
     return ImageFont.load_default(size)
 
 
+def glitch(page, seed, art_top, art_bottom):
+    """Misregister the image plates, then overprint translucent bands of ink."""
+    rng = random.Random("glitch/" + seed)
+    result = page.convert("RGB")
+    # Only shift the artwork. Type stays registered even under a stripe.
+    box = (13, art_top, page.width - 13, art_bottom)
+    art = page.crop(box)
+    soft = art.filter(ImageFilter.GaussianBlur(1.15))
+    shift = rng.choice((-1, 1)) * rng.randint(4, 8)
+    plates = []
+    for dx, dy in ((shift, 1), (0, 0), (-shift, -2)):
+        ghost = Image.new("L", art.size, 243)
+        ghost.paste(soft, (dx, dy))
+        plates.append(Image.blend(art, ghost, 0.52))
+    result.paste(Image.merge("RGB", plates), box)
+
+    cyan, magenta, yellow = (14, 205, 231), (248, 39, 137), (255, 224, 12)
+
+    def stripe(y, height, ink, strength):
+        region = (13, y, page.width - 13, min(y + height, page.height - 13))
+        base = result.crop(region)
+        tint = ImageChops.multiply(base, Image.new("RGB", base.size, ink))
+        result.paste(Image.blend(base, tint, strength), region)
+
+    span = art_bottom - art_top
+    stripe(rng.randint(77, 105), rng.randint(35, 55), yellow, 0.82)
+    for fraction, ink in ((0.28, magenta), (0.56, cyan), (0.84, yellow)):
+        y = art_top + int(span * (fraction + rng.uniform(-0.07, 0.07)))
+        height = min(rng.randint(35, 72), max(8, span // 7))
+        stripe(y, height, ink, 0.78)
+        stripe(y - 7, 3, ink, 0.6)
+        stripe(y + height + 3, 5, ink, 0.45)
+    stripe(art_bottom + 6, 18, magenta, 0.55)
+    stripe(rng.randint(905, 942), rng.randint(23, 48), yellow, 0.66)
+    return result
+
+
 def render(c, h, style, path, root, layout="classic"):
     rng = random.Random(h["sha"])
     im = Image.new("L", (750, 1050), 243)
@@ -103,8 +148,6 @@ def render(c, h, style, path, root, layout="classic"):
         cutoff=2,
     )
     art = ImageEnhance.Contrast(art).enhance(1.6)
-    if style == "inverse":
-        art = ImageOps.invert(art)
     if style == "dots":
         a = art.resize(((width + 5) // 6, (height + 5) // 6))
         art = Image.new("L", art.size, 248)
@@ -205,6 +248,12 @@ def render(c, h, style, path, root, layout="classic"):
         x, y = rng.randrange(750), rng.randrange(1050)
         im.putpixel((x, y), rng.choice([35, 218]))
     d.rectangle((0, 0, 749, 1049), outline=7, width=13)
+    if style == "inverse":
+        im = ImageOps.invert(im)
+    elif style == "glitch":
+        im = glitch(
+            im, h["sha"], max(y0, 120), min(y0 + height, top - 90 if classic else top)
+        )
     info = PngInfo()
     if not classic:
         info.add_text("Layout", layout)

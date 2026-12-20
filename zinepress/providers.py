@@ -33,12 +33,13 @@ def digest(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def lookup(name, root, refresh, get):
-    p = root / (digest(name.lower().encode()) + ".json")
-    if not p.exists() or refresh:
-        c = get("https://api.scryfall.com/cards/named", exact=name)
-        p.write_text(json.dumps(c))
-    return json.loads(p.read_text())
+def lookup(name, session, refresh, get):
+    key = digest(name.lower().encode())
+    card = None if refresh else session.card(key)
+    if card is None:
+        card = get("https://api.scryfall.com/cards/named", exact=name)
+        session.save_card(key, card)
+    return card
 
 
 def search(get, q):

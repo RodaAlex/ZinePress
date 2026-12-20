@@ -10,12 +10,12 @@ Python 3.10+, Pillow >=10 and Arial or DejaVu Sans. From the project root run
 python -m pip install -r requirements.txt
 python test_press.py
 python -m unittest test_sessions
-python press.py --demo --styles xerox dots inverse
+python press.py --demo --styles xerox inverse glitch
 ```
 
-The test script uses assertions and fake museum responses. It checks public-domain filtering, reuse, fresh selection and dimensions for all styles. The demo draws a procedural eclipse. Compare with the three tracked demo PNGs visually. Fonts can change pixels across machines.
+The test script uses assertions and fake museum responses. It checks public-domain filtering, reuse, fresh selection and dimensions for all styles. The demo draws a procedural eclipse. Compare with the tracked demo PNGs visually. Fonts can change pixels across machines.
 
-For an opt-in live check, run `python /path/to/press.py /path/to/deck.txt --persistent --styles xerox dots inverse` from an empty temporary directory using absolute paths. The CLI writes studio/ under the working directory. Check the CLI exit code, stderr, four faces, twelve PNGs and twelve history events on full success. Do not run live tests against a user's history.
+For an opt-in live check, run `python /path/to/press.py /path/to/deck.txt --persistent --styles xerox inverse glitch` from an empty temporary directory using absolute paths. The CLI writes studio/ under the working directory. Check the CLI exit code, stderr, four faces, twelve PNGs and twelve history events on full success. Do not run live tests against a user's history.
 
 ### Live check on 2026-12-20
 
@@ -26,10 +26,10 @@ Windows, Python 3.12.16, offline test passed. Scryfall /cards/named returned Sol
 - Preserve press.py arguments, default deck.txt, UTF-8 BOM support, blank lines and # or // comments. Quantities are ignored. Strip optional set/collector suffixes. Keep the first-choice hint after | and per-face hints separated by semicolons. Render each card_faces entry separately.
 - One CLI invocation is one session. Use in-memory SQLite for successful renders and a temporary metadata and artwork cache. Keep only PNGs with embedded provenance by default. Scope future review, deduplication and CLIP caches to a session too. Release temporary assets on completion or expiry. Never delete existing user files.
 - With --persistent, keep --refresh for metadata and --fresh for replacing artwork. Otherwise reuse the newest available selection by face name even when hints change. Preserve the single-card retry workflow.
-- Treat studio/ as persistent user data. Keep cached JSON, JPGs and history.jsonl together and out of commits. Use one writer. Append a history event only after each successful PNG. Continue after a card fails and return nonzero if any failed.
+- Treat studio/ as persistent user data. With --persistent, store card metadata and history in studio/zinepress.sqlite3. Import legacy JSON and history.jsonl once, leaving existing files untouched. Keep downloads temporary in both modes. Verify restored originals against the saved digest. Use one writer. Append a history event only after each successful PNG. Continue after a card fails and return nonzero if any failed.
 - Require explicit public-domain status for artwork before selection. Preserve artist, title, query, source record, image URL and rights evidence. Verify records before sharing. Art status does not cover card text or branding. Retain PLAYTEST labeling and use appropriately licensed fonts and symbols.
 - Reject reused image IDs, equal SHA-256 digests and difference hashes within four bits for new selections. The current 64 comparisons use sparse bit positions up to 70. Preserve these integers losslessly (e.g. hex TEXT in SQLite) and test migration before changing the algorithm. Crops may evade detection.
-- Preserve seeded texture, grayscale 750 x 1050 at 300 dpi without bleed, and existing filenames. Each CLI run creates a unique studio subfolder, preserving earlier PNGs. Check dense text and unusual cards visually. Mana currently uses letters and specialized frames are incomplete.
+- Preserve seeded texture, 750 x 1050 at 300 dpi without print bleed, and existing filenames. Inverse flips the entire finished card. Glitch uses RGB stripes and image plate offsets. Other treatments remain grayscale. Each CLI run creates a unique studio subfolder, preserving earlier PNGs. Check dense text and unusual cards visually. Mana currently uses letters and specialized frames are incomplete.
 
 ## Layout and relevance checks
 
@@ -71,9 +71,9 @@ Scope external IDs to their provider and compare image digests and perceptual ha
 
 1. Add offline fixtures for deck parsing, multi-face metadata, missing fields, blocked requests, cache flags, near duplicates and partial failures. Separate HTTP errors from empty searches. Retest museum access from a supported environment before changing query syntax.
 2. Extract the CLI pipeline behind the module boundaries above. Add Moxfield text fixtures first. Verify permitted API access and test a public deck before enabling URL imports.
-3. Extend session SQLite with asset and face selection tables as review features land. Keep JSONL opt-in for legacy CLI use. Do not import past sessions into new ones.
+3. Extend session SQLite with asset and face selection tables as review features land. Keep persistent history opt-in. Default sessions must remain isolated.
 4. Add FastAPI jobs and Angular review. Track proposed, approved and rejected choices separately from successful renders. Regenerating one face must leave other approvals intact.
 5. Expand artwork search one provider at a time. Compare optional CLIP ranking with keyword results on reviewed examples. Cache embeddings by image digest and model version. Keep offline rendering independent of model downloads.
-6. Extend xerox, dots and inverse with engraving and collage. Test accurate mana symbols, typography and text fit. Add print PDFs and verify physical dimensions at 100% scale.
+6. Extend xerox, inverse and glitch with engraving and collage. Test accurate mana symbols, typography and text fit. Add print PDFs and verify physical dimensions at 100% scale.
 
 Run offline checks after each change. Keep network tests explicit and update README.md when user-facing behavior changes.

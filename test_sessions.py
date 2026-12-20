@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from zinepress.providers import digest
 from zinepress.services import generate
 from zinepress.storage import run_folder, session
 
@@ -34,6 +35,51 @@ def fake_get(url, **params):
 
 
 class SessionTests(unittest.TestCase):
+    def test_persistent_metadata_only(self):
+        with TemporaryDirectory() as tmp:
+            studio = Path(tmp) / "studio"
+            deck = Path(tmp) / "deck.txt"
+            deck.write_text("Alpha | eclipse\n", encoding="utf8")
+            args = SimpleNamespace(
+                deck=deck,
+                demo=False,
+                refresh=False,
+                fresh=False,
+                styles=["dots"],
+                providers=["artic"],
+            )
+            for attempt in range(2):
+                with session(studio, True) as current:
+                    folder = run_folder(studio, deck)
+
+                    def fetch(url, **params):
+                        if attempt:
+                            self.assertFalse(params)
+                        return fake_get(url, **params)
+
+                    self.assertEqual(generate(args, current, folder, fetch), 0)
+                    self.assertEqual(len(current.history), attempt + 1)
+                    self.assertEqual(len(list(folder.glob("*.png"))), 1)
+                    cache = current.root
+                self.assertFalse(cache.exists())
+                self.assertEqual(
+                    [p.name for p in studio.iterdir() if p.is_file()],
+                    ["zinepress.sqlite3"],
+                )
+
+    def test_import_once(self):
+        with TemporaryDirectory() as tmp:
+            studio = Path(tmp)
+            key = digest(b"alpha")
+            original = studio / (key + ".json")
+            original.write_text('{"name":"Alpha"}')
+            (studio / "history.jsonl").write_text(json.dumps({"hash": 2**70}) + "\n")
+            for _ in range(2):
+                with session(studio, True) as current:
+                    self.assertEqual(current.card(key), {"name": "Alpha"})
+                    self.assertEqual(current.history, [{"hash": 2**70}])
+            self.assertTrue(original.exists())
+
     def test_run_folders(self):
         with TemporaryDirectory() as tmp, patch("zinepress.storage.datetime") as clock:
             clock.now.return_value = datetime(2026, 12, 20, 12)
@@ -44,7 +90,9 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(first, studio / "homer-2026-12-20_12-00-00")
             self.assertEqual(second.name, first.name + "-2")
             self.assertTrue((first / "card.png").exists())
-            self.assertTrue(run_folder(studio, "deck.txt", True).name.startswith("demo-"))
+            self.assertTrue(
+                run_folder(studio, "deck.txt", True).name.startswith("demo-")
+            )
 
     def test_batch(self):
         with TemporaryDirectory() as tmp:

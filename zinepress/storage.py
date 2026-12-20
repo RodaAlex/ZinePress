@@ -1,6 +1,7 @@
-"""One process owns a session. Only the legacy mode retains working files."""
+"""One process owns a session. Image files always live in temporary storage."""
 
 import json
+import re
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime
@@ -22,54 +23,77 @@ def run_folder(studio, deck, demo=False):
 
 
 class Session:
-    def __init__(self, root, db=None):
+    def __init__(self, root, db, legacy=None):
         self.root = root
         self.db = db
-        self.log = root / "history.jsonl"
-        if db is not None:
+        self.legacy = legacy
+        with db:
             db.execute(
-                "CREATE TABLE renders (seq INTEGER PRIMARY KEY, event TEXT NOT NULL)"
+                "CREATE TABLE IF NOT EXISTS renders (seq INTEGER PRIMARY KEY, event TEXT NOT NULL)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS cards (key TEXT PRIMARY KEY, data TEXT NOT NULL)"
+            )
+            if (
+                legacy is not None
+                and db.execute("PRAGMA user_version").fetchone()[0] == 0
+            ):
+                self._import_legacy(legacy)
+                db.execute("PRAGMA user_version = 1")
 
-        else:
-            self._history = (
-                [
-                    json.loads(line)
-                    for line in self.log.read_text(encoding="utf8").splitlines()
-                ]
-                if self.log.exists()
-                else []
+    def _import_legacy(self, studio):
+        log = studio / "history.jsonl"
+        if log.exists():
+            with log.open(encoding="utf8") as events:
+                for line in events:
+                    if line.strip():
+                        self.db.execute(
+                            "INSERT INTO renders(event) VALUES (?)",
+                            (json.dumps(json.loads(line)),),
+                        )
+        for path in studio.glob("*.json"):
+            if not re.fullmatch("[0-9a-f]{64}", path.stem):
+                continue
+            try:
+                card = json.loads(path.read_text(encoding="utf8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(card, dict) and card.get("name"):
+                self.db.execute(
+                    "INSERT OR IGNORE INTO cards VALUES (?, ?)",
+                    (path.stem, json.dumps(card)),
+                )
+
+    def card(self, key):
+        row = self.db.execute("SELECT data FROM cards WHERE key=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_card(self, key, card):
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO cards VALUES (?, ?)", (key, json.dumps(card))
             )
 
     @property
     def history(self):
-        if self.db is None:
-            return self._history
         return [
             json.loads(row[0])
             for row in self.db.execute("SELECT event FROM renders ORDER BY seq")
         ]
 
     def record(self, event):
-        data = json.dumps(event)
-        if self.db is None:
-            with self.log.open("a", encoding="utf8") as out:
-                out.write(data + "\n")
-        else:
-            with self.db:
-                self.db.execute("INSERT INTO renders(event) VALUES (?)", (data,))
-        if self.db is None:
-            self._history.append(event)
+        with self.db:
+            self.db.execute(
+                "INSERT INTO renders(event) VALUES (?)", (json.dumps(event),)
+            )
 
 
 @contextmanager
 def session(output, persistent=False):
     output.mkdir(exist_ok=True, parents=True)
-    if persistent:
-        yield Session(output)
-    else:
-        with (
-            TemporaryDirectory(prefix="zinepress-") as tmp,
-            closing(sqlite3.connect(":memory:")) as db,
-        ):
-            yield Session(Path(tmp), db)
+    database = output / "zinepress.sqlite3" if persistent else ":memory:"
+    with (
+        TemporaryDirectory(prefix="zinepress-") as tmp,
+        closing(sqlite3.connect(database)) as db,
+    ):
+        yield Session(Path(tmp), db, output if persistent else None)

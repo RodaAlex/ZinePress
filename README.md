@@ -1,6 +1,6 @@
 # ZinePress
 
-**Turn a Magic: The Gathering decklist into a set of black-and-white playtest cards.** ZinePress pairs card data with public-domain artwork, then uses Python and Pillow to crop, typeset and print each design to a 300 dpi PNG.
+**Turn a Magic: The Gathering decklist into a set of photocopied and color-glitched playtest cards.** ZinePress pairs card data with public-domain artwork, then uses Python and Pillow to crop, typeset and print each design to a 300 dpi PNG.
 
 ![Four ZinePress cards showing Sol Ring, both faces of Etali and Lightning Bolt in three different layouts](docs/images/review.png)
 
@@ -33,20 +33,22 @@ Use Python 3.10 or newer with Arial or DejaVu Sans installed. On Windows, substi
 
 ```sh
 python -m pip install -r requirements.txt
-python press.py --demo --layout classic --styles xerox dots inverse
+python press.py --demo --layout classic --styles xerox inverse glitch
 ```
 
-| Xerox | Dots | Inverse |
+| Xerox | Inverse | Glitch |
 | --- | --- | --- |
-| ![Sol Ring in a dithered photocopy treatment](Sol-Ring-xerox-demo.png) | ![Sol Ring with a halftone dot screen](Sol-Ring-dots-demo.png) | ![Sol Ring with the image inverted](Sol-Ring-inverse-demo.png) |
-| High-contrast black and white | A grid of dots sized by brightness | Reversed light and dark before dithering |
+| ![Sol Ring in a dithered photocopy treatment](Sol-Ring-xerox-demo.png) | ![Sol Ring with the entire card inverted](Sol-Ring-inverse-demo.png) | ![Sol Ring with cyan, magenta and yellow stripes](Sol-Ring-glitch-demo.png) |
+| High-contrast black and white | Full-card negative including text, background and frame | Cyan, magenta and yellow stripes with offset color channels |
+
+Glitch varies the stripes and image bleed by artwork, keeping the lettering aligned. The older halftone screen remains available with `--styles dots`.
 
 The demo makes no network requests. Each run prints its own output folder under `studio/`. Open the PNGs at full size to compare the texture.
 
 ## Render a deck
 
 ```sh
-python press.py deck.txt --styles xerox dots inverse
+python press.py deck.txt --styles xerox inverse glitch
 ```
 
 The [sample deck](deck.txt) contains three entries and four faces. A successful run with all three treatments produces **12 PNGs**. Live search results can change between runs.
@@ -71,7 +73,7 @@ The [sample deck](deck.txt) contains three entries and four faces. A successful 
 | `--layout broadside` | Condensed headline and a bold type line below the image. |
 
 ```sh
-python press.py deck.txt --seed 1 --styles xerox dots inverse
+python press.py deck.txt --seed 1 --styles xerox inverse glitch
 python press.py deck.txt --layout folio
 ```
 
@@ -107,7 +109,9 @@ Chicago returned HTTP 403 during development and Commons occasionally reported b
 
 By default, one invocation is one session. SQLite history lives in memory. Temporary artwork and metadata are cleaned up on exit. The PNGs stay in a unique folder such as `studio/deck-2026-12-20_12-00-00/`. A later run starts with a fresh history and leaves earlier output folders alone.
 
-For a deck you plan to revise, use `--persistent` from the first run. This keeps downloaded files, card metadata and `studio/history.jsonl` together across sessions. Preserve that directory and use one writer at a time. Only successful renders enter the history.
+For a deck you plan to revise, use `--persistent` from the first run. One file, `studio/zinepress.sqlite3`, stores Scryfall metadata, artwork choices and successful render history across sessions. Only the finished cards go in each run folder. Downloaded originals are temporary in both modes. Use one writer at a time.
+
+On first use, persistent mode imports earlier hashed card JSON files and `studio/history.jsonl` without changing them. Existing original images can still be reused. New runs create no per-card JSON files or permanent source images.
 
 ```sh
 python press.py deck.txt --persistent
@@ -119,11 +123,11 @@ To replace one card, copy its line into `retry.txt`, adjust the hint and run the
 python press.py retry.txt --persistent --fresh
 ```
 
-Without `--fresh`, the latest available cached artwork wins even if hints or providers change. Use `--refresh` to update Scryfall metadata.
+Without `--fresh`, the latest saved choice wins even if hints or providers change. When the original is no longer local, ZinePress downloads it again and checks its SHA-256 digest. This requires internet access. If the image changed or disappeared, use `--fresh` to choose a replacement. Use `--refresh` to update Scryfall metadata.
 
 ## Printing and scope
 
-Each PNG is **750 × 1050 pixels at 300 dpi**, or 2.5 × 3.5 inches at actual size, in grayscale without bleed. Check dense rules, artist credits and crops before printing. Mana uses letter tokens. Split and Adventure faces render separately. Specialized frames, flavor text, watermarks and some unusual mechanics are omitted.
+Each PNG is **750 × 1050 pixels at 300 dpi**, or 2.5 × 3.5 inches at actual size, without print bleed. Glitch uses RGB color. The other treatments use grayscale. Check dense rules, artist credits and crops before printing. Mana uses letter tokens. Split and Adventure faces render separately. Specialized frames, flavor text, watermarks and some unusual mechanics are omitted.
 
 ZinePress is an independent project for personal playtesting. Generated cards carry a PLAYTEST label. The artwork filters apply only to the selected images. Check the linked source records before sharing. The project does not include official mana graphics or logos in its generated layouts.
 

@@ -1,5 +1,6 @@
 import io
 from dataclasses import asdict
+from pathlib import Path
 
 from PIL import Image
 
@@ -66,11 +67,37 @@ def fingerprint(im):
     return sum((a[i] > a[i + 1]) << i for i in range(72) if i % 9 != 8)
 
 
-def choose(c, hints, history, root, fresh, get, search=None):
+def restore(h, root, legacy, get):
+    filename = h["file"]
+    if Path(filename).name != filename or filename in ("", ".."):
+        raise ValueError("Invalid artwork filename in history")
+    target = root / filename
+    if target.is_file():
+        return True
+    if legacy is None:
+        return False
+    old = legacy / filename
+    data = old.read_bytes() if old.is_file() else None
+    if data is None or digest(data) != h["sha"]:
+        if not h.get("image"):
+            return False
+        try:
+            data = get(h["image"])
+        except OSError as exc:
+            raise ValueError(
+                "Saved artwork unavailable. Retry or use --fresh for a replacement."
+            ) from exc
+        if digest(data) != h["sha"]:
+            raise ValueError("Saved artwork changed. Use --fresh for a replacement.")
+    target.write_bytes(data)
+    return True
+
+
+def choose(c, hints, history, root, fresh, get, search=None, legacy=None):
     search = search or Search(get, ("artic",))
     if not fresh:
         for h in reversed(history):
-            if h["name"] == c["name"] and (root / h["file"]).exists():
+            if h["name"] == c["name"] and restore(h, root, legacy, get):
                 return h
     seen = {(h.get("provider", "artic"), h["id"]) for h in history}
     queries = {}

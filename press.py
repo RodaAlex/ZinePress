@@ -40,12 +40,15 @@ if __name__ == "__main__":
     for option in ["demo", "fresh", "refresh"]:
         p.add_argument("--" + option, action="store_true")
     p.add_argument(
-        "--styles", nargs="+", choices=["xerox", "dots", "inverse"], default=["xerox"]
+        "--styles",
+        nargs="+",
+        choices=["xerox", "inverse", "glitch", "dots"],
+        default=["xerox"],
     )
     p.add_argument(
         "--persistent",
         action="store_true",
-        help="reuse studio cache and history.jsonl across runs",
+        help="reuse card data and artwork history in studio/zinepress.sqlite3",
     )
     p.add_argument(
         "--providers",
