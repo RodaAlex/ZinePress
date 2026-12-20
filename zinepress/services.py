@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 import time
@@ -15,11 +16,16 @@ def generate(args, session, output, get):
         if args.demo
         else Path(args.deck).read_text(encoding="utf-8-sig").splitlines()
     )
+    manifest = {}
+    face_counts = {}
+    styles = list(dict.fromkeys(args.styles))
     failed = 0
     for entry in parse(rows):
         name = entry.name
         print(name)
         try:
+            if entry.quantity < 1:
+                raise ValueError("Quantity must be positive")
             card = (
                 rendering.demo(root)
                 if args.demo
@@ -32,44 +38,75 @@ def generate(args, session, output, get):
             for i, face in enumerate(card.get("card_faces") or [{}]):
                 c = {**card, **face}
                 hints = entry.hints
-                h = (
-                    dict(
-                        name=name,
-                        file="sample.png",
-                        sha="demo",
-                        artist="Procedural eclipse",
-                    )
-                    if args.demo
-                    else matching.choose(
-                        c,
-                        [hints[i].strip()] if i < len(hints) else [],
-                        session.history,
-                        root,
-                        args.fresh,
-                        get,
-                        search,
-                        session.legacy,
-                    )
-                )
-                layout = rendering.layout_for(
-                    c["name"], getattr(args, "layout", "auto"), getattr(args, "seed", 0)
-                )
-                for style in args.styles:
-                    slug = re.sub("[^a-zA-Z0-9]+", "-", c["name"]).strip("-")
-                    suffix = "" if layout == "classic" else "-" + layout
-                    path = output / f"{slug}-{style}-{h['sha'][:9]}{suffix}.png"
-                    rendering.render(c, h, style, path, root, layout)
-                    print(path)
-                    if not args.demo:
-                        event = dict(
-                            h,
-                            style=style,
-                            layout=layout,
-                            output=str(path),
-                            time=time.time(),
+                mode = getattr(args, "copies", "same")
+                if (
+                    getattr(args, "unique_lands", False)
+                    and "Basic" in c["type_line"].split()
+                    and "Land" in c["type_line"].split()
+                ):
+                    mode = "unique"
+                start = face_counts.get(c["name"], 0)
+                face_counts[c["name"]] = start + entry.quantity
+                quantity = entry.quantity if mode == "same" else 1
+                for copy in range(start, start + entry.quantity, quantity):
+                    h = (
+                        dict(
+                            name=name,
+                            file="sample.png",
+                            sha="demo",
+                            artist="Procedural eclipse",
                         )
-                        session.record(event)
+                        if args.demo
+                        else matching.choose(
+                            c,
+                            [hints[i].strip()] if i < len(hints) else [],
+                            session.history,
+                            root,
+                            (args.fresh if copy == 0 else mode == "unique"),
+                            get,
+                            search,
+                            session.legacy,
+                        )
+                    )
+                    layout = rendering.layout_for(
+                        c["name"],
+                        getattr(args, "layout", "auto"),
+                        getattr(args, "seed", 0) + (copy if mode == "mixed" else 0),
+                    )
+                    selected = (
+                        [styles[copy % len(styles)]] if mode == "mixed" else styles
+                    )
+                    for style in selected:
+                        slug = re.sub("[^a-zA-Z0-9]+", "-", c["name"]).strip("-")
+                        suffix = "" if layout == "classic" else "-" + layout
+                        path = output / f"{slug}-{style}-{h['sha'][:9]}{suffix}.png"
+                        if path.name in manifest:
+                            manifest[path.name]["quantity"] += quantity
+                            continue
+                        rendering.render(c, h, style, path, root, layout)
+                        manifest[path.name] = dict(
+                            file=path.name,
+                            name=c["name"],
+                            style=style,
+                            quantity=quantity,
+                        )
+                        print(path)
+                        if not args.demo:
+                            event = dict(
+                                h,
+                                style=style,
+                                layout=layout,
+                                output=str(path),
+                                time=time.time(),
+                            )
+                            session.record(event)
         except Exception as e:
             failed += 1
             print(name, e, file=sys.stderr)
+    if not args.demo:
+        (output / "manifest.json").write_text(
+            json.dumps({"cards": list(manifest.values())}, indent=2, ensure_ascii=False)
+            + "\n",
+            encoding="utf8",
+        )
     return int(bool(failed))

@@ -59,9 +59,37 @@ The [sample deck](deck.txt) contains three entries and four faces. A successful 
 1 Lightning Bolt | lightning storm
 ```
 
-- Use one English card name per line. Quantities are optional and do not multiply the output. Remove section headings. Blank lines and lines starting with `#` or `//` are ignored.
+- Use one English card name per line. Remove section headings. Blank lines and lines starting with `#` or `//` are ignored.
 - Add a visual hint after `|` to guide the first search. Separate face hints with `;` in face order. Without a hint, the search uses the card name, creature types and related terms.
 - Start with a concrete subject. If a result feels wrong, try a more specific phrase such as `solar eclipse` or `volcanic eruption`.
+
+### Print multiple copies
+
+Save these lines as `lands.txt` and run `python press.py lands.txt`. With all three cards successfully rendered, the folder contains three PNGs and one `manifest.json`. Point `python pdf.py` at that folder to print nine cards on one A4 sheet.
+
+```text
+5 Forest | forest
+Sol Ring | eclipse
+3x Lightning Bolt | lightning storm
+```
+
+Use a positive integer followed by a space, optionally with an `x` or `X`. A bare name means one copy. For a name starting with a standalone number, write the quantity explicitly, as in `1 1996 World Champion`. Repeated lines add to the count for the same design.
+
+| Generation option | What happens with five Forests |
+| --- | --- |
+| `--copies same` (default) | Render one design per requested treatment and print it five times. |
+| `--copies unique` | Find five different images, each rendered in every requested treatment. |
+| `--copies mixed` | Reuse the same art and rotate auto layouts and requested treatments across five print slots. A fixed layout stays fixed. |
+| `--unique-lands` | Override the copy mode for basic lands only, giving each copy its own artwork. |
+
+```sh
+python press.py lands.txt --unique-lands
+python press.py lands.txt --copies mixed --styles xerox inverse glitch
+```
+
+The manifest lists successful designs in first-render order with their filenames, face names, treatments and print quantities. Keep it with the PNGs when moving a deck. You can edit a positive `quantity` to change a print run without generating images again. If a unique search runs out of artwork, the CLI reports the failure and keeps successful designs.
+
+**Multiple treatments and faces count separately.** With `same` or `unique`, five Forests in three treatments give 15 printed cards. Use `zinepdf --style xerox` to print just the five Xerox copies. Both faces of a double-faced card get the requested quantity on separate print slots. The exporter does not align duplex backs.
 
 ### Choose a layout
 
@@ -125,6 +153,38 @@ python press.py retry.txt --persistent --fresh
 
 Without `--fresh`, the latest saved choice wins even if hints or providers change. When the original is no longer local, ZinePress downloads it again and checks its SHA-256 digest. This requires internet access. If the image changed or disappeared, use `--fresh` to choose a replacement. Use `--refresh` to update Scryfall metadata.
 
+## Export a print-ready PDF
+
+From the project root, point the offline exporter at a single folder of finished cards. Substitute your own run folder for the example.
+
+```sh
+python pdf.py studio/layout-review
+python pdf.py studio/layout-review --style xerox --page Letter --margin 6 --scale 98
+```
+
+To run **zinepdf** inside any card folder, install the command once from the project root in your active Python environment.
+
+```sh
+python -m pip install -e .
+cd studio/layout-review
+zinepdf
+```
+
+On Windows with the project virtual environment, you can also run `..\..\.venv\Scripts\zinepdf.exe` directly from a run folder under studio.
+
+The default is a centered **3 × 3 A4** sheet with cut marks outside the grid. At 100% each card measures 63.5 × 88.9 mm. The margins are 9.75 mm left and right and 15.15 mm top and bottom. Print at **Actual size / 100%** with the matching paper size. Disable fit-to-page and check the first sheet with a ruler.
+
+| Option | Effect |
+| --- | --- |
+| `--page A4` | Portrait A3, A4, A5, Letter or Legal |
+| `--margin 5` | Minimum space in millimetres between the card grid and each page edge |
+| `--scale 100` | Card size in percent. The grid fits as many cards as possible at this size |
+| `--style glitch` | Include only one treatment using ZinePress filenames |
+| `--no-marks` | Omit the cutting guides |
+| `-o sheets.pdf` | Choose an unused output path relative to the current directory |
+
+The exporter follows `manifest.json` when present. A missing listed image or invalid count stops the export so you can correct the folder. In older folders or with `--ignore-manifest`, the exporter prints each matching PNG or JPEG once in filename order, skipping subfolders and images outside approximately 5:7 proportions. The PDF is saved beside the images by default, with a numeric suffix on repeat runs. Source images stay unchanged.
+
 ## Printing and scope
 
 Each PNG is **750 × 1050 pixels at 300 dpi**, or 2.5 × 3.5 inches at actual size, without print bleed. Glitch uses RGB color. The other treatments use grayscale. Check dense rules, artist credits and crops before printing. Mana uses letter tokens. Split and Adventure faces render separately. Specialized frames, flavor text, watermarks and some unusual mechanics are omitted.
@@ -137,7 +197,28 @@ The working application is a Python CLI. [press.py](press.py) calls the [generat
 
 ```sh
 python test_press.py
-python -m unittest test_sessions test_artwork test_design
+python -m unittest test_sessions test_artwork test_design test_exports test_quantities
 ```
 
-Planned work includes Moxfield imports, more collections, optional CLIP image ranking, per-face approval and regeneration, engraving and collage treatments, improved mana typography and printable PDF sheets. A FastAPI backend and Angular review interface will share the generation pipeline with the CLI.
+## Roadmap
+
+The following features are planned. The offline command line will remain available as the web editor develops.
+
+### Deck imports and print preparation
+
+- Import Moxfield text exports with quantities and deck sections intact. Add public deck URLs after validating API access.
+- Preview sheet counts and placement before export. Explore front and back alignment for double-sided printing.
+
+### Artwork and typography
+
+- Add Rijksmuseum, Biodiversity Heritage Library and Library of Congress searches with per-image rights checks.
+- Compare optional CLIP image ranking with the current keyword approach using reviewed examples. Keep model downloads optional.
+- Add engraving and collage treatments, improve mana symbols and typography, and check dense rules and unusual frames.
+
+### Web editor
+
+1. Paste a decklist into an Angular editor and adjust quantities per card.
+2. Browse versions, regenerate a single face or supply a custom image link. Preserve approved artwork on the other cards.
+3. Download individual PNGs or send selected versions and counts to the same PDF exporter used offline.
+
+A FastAPI backend will manage generation jobs and session-scoped artwork, approvals and duplicate checks. Temporary artwork should expire after the session.

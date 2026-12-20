@@ -114,12 +114,12 @@ class SessionTests(unittest.TestCase):
                 cache = current.root
                 self.assertEqual(generate(args, current, output, fake_get), 0)
                 self.assertEqual(
-                    [e["id"] for e in current.history], ["first", "second", "first"]
+                    [e["id"] for e in current.history], ["first", "second"]
                 )
                 self.assertGreater(current.history[1]["hash"], 2**63)
             self.assertFalse(cache.exists())
             self.assertEqual(
-                sorted(p.suffix for p in output.iterdir()), [".png", ".png"]
+                sorted(p.suffix for p in output.iterdir()), [".json", ".png", ".png"]
             )
             with Image.open(next(output.glob("Alpha*.png"))) as image:
                 self.assertTrue(json.loads(image.info["ZinePress"])["public_domain"])

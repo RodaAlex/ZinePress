@@ -37,6 +37,17 @@ def run():
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("deck", nargs="?", default="deck.txt")
+    p.add_argument(
+        "--copies",
+        choices=("same", "unique", "mixed"),
+        default="same",
+        help="reuse, find distinct artwork, or vary layouts and styles for copies",
+    )
+    p.add_argument(
+        "--unique-lands",
+        action="store_true",
+        help="find distinct artwork for each basic land copy",
+    )
     for option in ["demo", "fresh", "refresh"]:
         p.add_argument("--" + option, action="store_true")
     p.add_argument(

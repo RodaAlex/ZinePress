@@ -10,6 +10,7 @@ Python 3.10+, Pillow >=10 and Arial or DejaVu Sans. From the project root run
 python -m pip install -r requirements.txt
 python test_press.py
 python -m unittest test_sessions
+python -m unittest test_exports test_quantities
 python press.py --demo --styles xerox inverse glitch
 ```
 
@@ -23,7 +24,8 @@ Windows, Python 3.12.16, offline test passed. Scryfall /cards/named returned Sol
 
 ## Compatibility and conventions
 
-- Preserve press.py arguments, default deck.txt, UTF-8 BOM support, blank lines and # or // comments. Quantities are ignored. Strip optional set/collector suffixes. Keep the first-choice hint after | and per-face hints separated by semicolons. Render each card_faces entry separately.
+- Preserve press.py arguments, default deck.txt, UTF-8 BOM support, blank lines and # or // comments. Parse positive quantities (5, 5x or 5X followed by whitespace). Strip optional set/collector suffixes. Keep the first-choice hint after | and per-face hints separated by semicolons. Render each card_faces entry separately.
+- Write one manifest.json per deck run with successful filenames and print quantities. Default same mode reuses designs. Unique requests separate artwork and mixed rotates treatments and layouts. --unique-lands overrides basic lands. PDF export follows the manifest unless --ignore-manifest is set. Legacy folders print each matching file once.
 - One CLI invocation is one session. Use in-memory SQLite for successful renders and a temporary metadata and artwork cache. Keep only PNGs with embedded provenance by default. Scope future review, deduplication and CLIP caches to a session too. Release temporary assets on completion or expiry. Never delete existing user files.
 - With --persistent, keep --refresh for metadata and --fresh for replacing artwork. Otherwise reuse the newest available selection by face name even when hints change. Preserve the single-card retry workflow.
 - Treat studio/ as persistent user data. With --persistent, store card metadata and history in studio/zinepress.sqlite3. Import legacy JSON and history.jsonl once, leaving existing files untouched. Keep downloads temporary in both modes. Verify restored originals against the saved digest. Use one writer. Append a history event only after each successful PNG. Continue after a card fails and return nonzero if any failed.
@@ -74,6 +76,10 @@ Scope external IDs to their provider and compare image digests and perceptual ha
 3. Extend session SQLite with asset and face selection tables as review features land. Keep persistent history opt-in. Default sessions must remain isolated.
 4. Add FastAPI jobs and Angular review. Track proposed, approved and rejected choices separately from successful renders. Regenerating one face must leave other approvals intact.
 5. Expand artwork search one provider at a time. Compare optional CLIP ranking with keyword results on reviewed examples. Cache embeddings by image digest and model version. Keep offline rendering independent of model downloads.
-6. Extend xerox, inverse and glitch with engraving and collage. Test accurate mana symbols, typography and text fit. Add print PDFs and verify physical dimensions at 100% scale.
+6. Extend xerox, inverse and glitch with engraving and collage. Test accurate mana symbols, typography and text fit.
+
+## Printing and web review
+
+The offline PDF CLI is pdf.py or the installed zinepdf command. Run python -m unittest test_exports. Keep the shared zinepress/exports.py exporter independent of deck generation. Default A4 with 5 mm minimum margin fits nine 63.5 × 88.9 mm cards at 100%. Preserve input order and duplicates in export_pdf. The future web editor should accept pasted lists, cycle variants per face, regenerate or link custom artwork, and offer individual PNGs or a PDF of the selected versions.
 
 Run offline checks after each change. Keep network tests explicit and update README.md when user-facing behavior changes.

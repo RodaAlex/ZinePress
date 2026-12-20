@@ -1,4 +1,6 @@
 studio/
+*.egg-info/
+build/
 __pycache__/
 .venv/
 .ruff_cache/
