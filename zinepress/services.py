@@ -8,6 +8,17 @@ from . import artwork, matching, providers, rendering
 from .imports import parse
 
 
+def write_retry(path, entry, quantity, stage, error, face, face_count):
+    hints = list(entry.hints)
+    hints.extend([""] * (face_count - len(hints)))
+    # Keep diagnostics on one comment line so the file remains valid deck input.
+    reason = " ".join(str(error).splitlines())
+    subject = f" ({face})" if face and face != entry.name else ""
+    with path.open("a", encoding="utf-8") as retry:
+        retry.write(f"# {stage}{subject}: {reason}\n")
+        retry.write(f"{quantity} {entry.name} | {' ; '.join(hints)}\n\n")
+
+
 def generate(args, session, output, get):
     root = session.root
     search = artwork.Search(get, getattr(args, "providers", artwork.DEFAULT))
@@ -20,12 +31,18 @@ def generate(args, session, output, get):
     face_counts = {}
     styles = list(dict.fromkeys(args.styles))
     failed = 0
+    retry_path = output / "retry.txt"
     for entry in parse(rows):
         name = entry.name
         print(name)
+        stage = "Deck entry"
+        face_name = None
+        face_count = 1
+        remaining = entry.quantity
         try:
             if entry.quantity < 1:
                 raise ValueError("Quantity must be positive")
+            stage = "Scryfall lookup"
             card = (
                 rendering.demo(root)
                 if args.demo
@@ -35,8 +52,11 @@ def generate(args, session, output, get):
                 f["name"].lower() for f in card.get("card_faces", [])
             ]:
                 raise ValueError("Unexpected card")
-            for i, face in enumerate(card.get("card_faces") or [{}]):
+            faces = card.get("card_faces") or [{}]
+            face_count = len(faces)
+            for i, face in enumerate(faces):
                 c = {**card, **face}
+                face_name = c["name"]
                 hints = entry.hints
                 mode = getattr(args, "copies", "same")
                 if (
@@ -49,6 +69,9 @@ def generate(args, session, output, get):
                 face_counts[c["name"]] = start + entry.quantity
                 quantity = entry.quantity if mode == "same" else 1
                 for copy in range(start, start + entry.quantity, quantity):
+                    stage = "Artwork search"
+                    if face_count == 1:
+                        remaining = start + entry.quantity - copy
                     h = (
                         dict(
                             name=name,
@@ -68,6 +91,7 @@ def generate(args, session, output, get):
                             session.legacy,
                         )
                     )
+                    stage = "Rendering"
                     layout = rendering.layout_for(
                         c["name"],
                         getattr(args, "layout", "auto"),
@@ -103,7 +127,11 @@ def generate(args, session, output, get):
         except Exception as e:
             failed += 1
             print(name, e, file=sys.stderr)
+            if not args.demo:
+                write_retry(retry_path, entry, remaining, stage, e, face_name, face_count)
     if not args.demo:
+        if failed:
+            print(f"Failed entries: {failed}. Edit {retry_path} and rerun with the same options.", file=sys.stderr)
         (output / "manifest.json").write_text(
             json.dumps({"cards": list(manifest.values())}, indent=2, ensure_ascii=False)
             + "\n",

@@ -11,6 +11,7 @@ python -m pip install -r requirements.txt
 python test_press.py
 python -m unittest test_sessions
 python -m unittest test_exports test_quantities
+python -m unittest test_retry
 python press.py --demo --styles xerox inverse glitch
 ```
 
@@ -26,6 +27,7 @@ Windows, Python 3.12.16, offline test passed. Scryfall /cards/named returned Sol
 
 - Preserve press.py arguments, default deck.txt, UTF-8 BOM support, blank lines and # or // comments. Parse positive quantities (5, 5x or 5X followed by whitespace). Strip optional set/collector suffixes. Keep the first-choice hint after | and per-face hints separated by semicolons. Render each card_faces entry separately.
 - Write one manifest.json per deck run with successful filenames and print quantities. Default same mode reuses designs. Unique requests separate artwork and mixed rotates treatments and layouts. --unique-lands overrides basic lands. PDF export follows the manifest unless --ignore-manifest is set. Legacy folders print each matching file once.
+- Append failed deck entries to retry.txt in the run folder with commented diagnostics and editable hints. Preserve remaining single-face quantities and all face hints. Successful runs should not create a retry file.
 - One CLI invocation is one session. Use in-memory SQLite for successful renders and a temporary metadata and artwork cache. Keep only PNGs with embedded provenance by default. Scope future review, deduplication and CLIP caches to a session too. Release temporary assets on completion or expiry. Never delete existing user files.
 - With --persistent, keep --refresh for metadata and --fresh for replacing artwork. Otherwise reuse the newest available selection by face name even when hints change. Preserve the single-card retry workflow.
 - Treat studio/ as persistent user data. With --persistent, store card metadata and history in studio/zinepress.sqlite3. Import legacy JSON and history.jsonl once, leaving existing files untouched. Keep downloads temporary in both modes. Verify restored originals against the saved digest. Use one writer. Append a history event only after each successful PNG. Continue after a card fails and return nonzero if any failed.

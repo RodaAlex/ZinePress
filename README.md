@@ -133,6 +133,26 @@ python press.py deck.txt --providers smithsonian met commons
 
 Chicago returned HTTP 403 during development and Commons occasionally reported busy searches. Some failures disable a provider for the rest of the batch. If a card fails, the CLI continues with the remaining entries and exits with a nonzero status.
 
+## Retry failed cards
+
+If a deck entry fails, ZinePress writes `retry.txt` beside the PNGs and `manifest.json` in that run's folder. The terminal prints the path. Successful runs skip this file. Each error is a comment that the deck parser ignores, so you can edit the card lines in place.
+
+```text
+# Scryfall lookup: HTTP Error 404: Not Found
+1 Sol Rign |
+
+# Artwork search: No unused public-domain match. Add a visual hint after |
+5 Forest | woodland
+```
+
+Correct the spelling to `Sol Ring` or replace the artwork hint with a concrete phrase such as `pine forest`. From the project root, use the printed path and repeat your original generation options. For example:
+
+```sh
+python press.py "studio/deck-2026-12-20_12-00-00/retry.txt" --styles xerox inverse glitch
+```
+
+The retry creates a separate run folder. For single-face cards, only unfinished copies are requested. For cards with multiple faces the comment identifies the failed face and the whole entry runs again, preserving the semicolon-separated hints. With `--persistent`, use `--fresh` if you want to replace an existing choice.
+
 ## Keep or replace an artwork choice
 
 By default, one invocation is one session. SQLite history lives in memory. Temporary artwork and metadata are cleaned up on exit. The PNGs stay in a unique folder such as `studio/deck-2026-12-20_12-00-00/`. A later run starts with a fresh history and leaves earlier output folders alone.
@@ -197,7 +217,7 @@ The working application is a Python CLI. [press.py](press.py) calls the [generat
 
 ```sh
 python test_press.py
-python -m unittest test_sessions test_artwork test_design test_exports test_quantities
+python -m unittest test_sessions test_artwork test_design test_exports test_quantities test_retry
 ```
 
 ## Roadmap
